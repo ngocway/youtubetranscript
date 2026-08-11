@@ -12,46 +12,41 @@
     <script src="https://cdn.jsdelivr.net/npm/@xenova/transformers@2.17.2"></script>
 </head>
 <body class="dark-theme">
-    <div class="app-container">
-        <!-- Top Navigation Header -->
-        <header class="app-header">
-            <div class="logo-area">
+    <div class="app-dashboard">
+        <!-- 👈 Cột 1 (Bên Trái): Bảng Điều Khiển, Tải File & Màn Hình Video -->
+        <aside class="sidebar-column">
+            <!-- Brand Logo Header -->
+            <div class="brand-card">
                 <div class="logo-icon">🎬</div>
                 <div>
-                    <h1>Karaoke Subtitle Exporter</h1>
-                    <p class="subtitle">Tự động nhận diện phụ đề từ video, karaoke từng chữ & xuất video TikTok / YouTube</p>
+                    <h2>Karaoke Subtitle Exporter</h2>
+                    <p class="subtitle">Tự động nhận diện & xuất video TikTok / YouTube</p>
                 </div>
             </div>
-            <div class="actions-area">
-                <button id="exportBtn" class="btn btn-export" disabled>
-                    <span class="icon">⚡</span> Export Video MP4
-                </button>
-            </div>
-        </header>
 
-        <!-- Top Control Bar (Inputs, Mode Selector & Translation Toggle) -->
-        <div class="control-bar">
-            <div class="file-inputs">
-                <label class="file-btn">
-                    <span class="icon">📹</span> 
-                    <span id="videoLabel">Tải lên Video (MP4)</span>
-                    <input type="file" id="videoInput" accept="video/mp4,video/webm,video/quicktime" hidden>
-                </label>
+            <!-- Control Settings Panel -->
+            <div class="panel-card">
+                <h3 class="panel-title">⚙️ Điều khiển & Tải file</h3>
 
-                <button id="autoTranscribeBtn" class="btn btn-transcribe" disabled>
-                    <span class="icon">🎙️</span> Tự động tạo Phụ đề từ Video
-                </button>
+                <div class="file-inputs-group">
+                    <label class="file-btn primary-file-btn">
+                        <span class="icon">📹</span> 
+                        <span id="videoLabel">Tải lên Video (MP4)</span>
+                        <input type="file" id="videoInput" accept="video/mp4,video/webm,video/quicktime" hidden>
+                    </label>
 
-                <label class="file-btn secondary-btn">
-                    <span class="icon">📝</span> 
-                    <span id="srtLabel">Hoặc tải file .SRT sẵn</span>
-                    <input type="file" id="srtInput" accept=".srt,.vtt,.txt" hidden>
-                </label>
-            </div>
+                    <button id="autoTranscribeBtn" class="btn btn-transcribe btn-full" disabled>
+                        <span class="icon">🎙️</span> Tự động tạo Phụ đề từ Video
+                    </button>
 
-            <div class="control-settings">
-                <!-- Translation Toggle Switch -->
-                <div class="toggle-option">
+                    <label class="file-btn secondary-file-btn">
+                        <span class="icon">📝</span> 
+                        <span id="srtLabel">Hoặc tải file .SRT sẵn</span>
+                        <input type="file" id="srtInput" accept=".srt,.vtt,.txt" hidden>
+                    </label>
+                </div>
+
+                <div class="setting-row">
                     <span class="option-label">Hiển thị dịch Tiếng Việt:</span>
                     <label class="switch">
                         <input type="checkbox" id="showViToggle" checked>
@@ -59,65 +54,59 @@
                     </label>
                 </div>
 
-                <!-- Mode Selector -->
-                <div class="mode-selector">
-                    <span class="selector-label">Chế độ xem:</span>
+                <div class="setting-row">
+                    <span class="option-label">Chế độ xem:</span>
                     <div class="toggle-group">
-                        <button id="modeTikTok" class="toggle-btn active" data-mode="tiktok">
-                            📱 TikTok Dọc (9:16)
-                        </button>
-                        <button id="modeYouTube" class="toggle-btn" data-mode="youtube">
-                            📺 YouTube Ngang (16:9)
-                        </button>
+                        <button id="modeTikTok" class="toggle-btn active" data-mode="tiktok">📱 TikTok (9:16)</button>
+                        <button id="modeYouTube" class="toggle-btn" data-mode="youtube">📺 YouTube (16:9)</button>
+                    </div>
+                </div>
+
+                <button id="exportBtn" class="btn btn-export btn-full" disabled>
+                    <span class="icon">⚡</span> Export Video MP4
+                </button>
+            </div>
+
+            <!-- Video Player Preview -->
+            <div class="video-card">
+                <div class="video-wrapper">
+                    <video id="mainVideo" playsinline crossorigin="anonymous"></video>
+                    
+                    <!-- Overlay Subtitle inside Video -->
+                    <div id="videoSubtitleOverlay" class="video-subtitle-overlay">
+                        <div id="overlayEn" class="overlay-en"></div>
+                        <div id="overlayVi" class="overlay-vi"></div>
+                    </div>
+
+                    <!-- Custom Video Controls -->
+                    <div class="video-custom-controls">
+                        <button id="playPauseBtn" class="ctrl-btn">▶</button>
+                        <span id="timeDisplay" class="time-display">00:00 / 00:00</span>
+                        <input type="range" id="seekBar" class="seek-bar" value="0" step="0.1">
                     </div>
                 </div>
             </div>
-        </div>
+        </aside>
 
-        <!-- Status & Progress Banner -->
-        <div id="transcribeBanner" class="transcribe-banner" style="display: none;">
-            <span class="spinner-icon">🔄</span>
-            <span id="transcribeBannerText">Đang trích xuất giọng nói từ video...</span>
-        </div>
-
-        <!-- Main Display Workspace -->
-        <main class="workspace mode-tiktok" id="workspace">
-            <!-- Video Section -->
-            <div class="video-container-wrapper">
-                <div class="video-card">
-                    <div class="video-wrapper">
-                        <video id="mainVideo" playsinline crossorigin="anonymous"></video>
-                        
-                        <!-- Overlay Subtitle inside Video -->
-                        <div id="videoSubtitleOverlay" class="video-subtitle-overlay">
-                            <div id="overlayEn" class="overlay-en"></div>
-                            <div id="overlayVi" class="overlay-vi"></div>
-                        </div>
-
-                        <!-- Video Controls Bar -->
-                        <div class="video-custom-controls">
-                            <button id="playPauseBtn" class="ctrl-btn">▶</button>
-                            <span id="timeDisplay" class="time-display">00:00 / 00:00</span>
-                            <input type="range" id="seekBar" class="seek-bar" value="0" step="0.1">
-                        </div>
-                    </div>
-                </div>
+        <!-- 👉 Cột 2 (Bên Phải): Danh Sách Câu Thoại Karaoke Interactive -->
+        <main class="main-column" id="workspace">
+            <!-- Status & Progress Notification Banner -->
+            <div id="transcribeBanner" class="transcribe-banner" style="display: none;">
+                <span class="spinner-icon">🔄</span>
+                <span id="transcribeBannerText">Đang trích xuất giọng nói từ video...</span>
             </div>
 
-            <!-- Transcript Section -->
-            <div class="transcript-container-wrapper">
-                <div class="transcript-card">
-                    <div class="transcript-header">
-                        <h3>📜 Nội dung bài học (Karaoke Subtitles)</h3>
-                        <span id="sentenceCount" class="badge">0 câu thoại</span>
-                    </div>
+            <!-- Scrollable Interactive Transcript Card -->
+            <div class="transcript-card">
+                <div class="transcript-header">
+                    <h3>📜 Nội dung bài học (Karaoke Subtitles)</h3>
+                    <span id="sentenceCount" class="badge">0 câu thoại</span>
+                </div>
 
-                    <!-- Scrollable Transcript List -->
-                    <div id="transcriptList" class="transcript-list">
-                        <div class="empty-state">
-                            <div class="empty-icon">📂</div>
-                            <p>Tải lên Video và chọn <b>"🎙️ Tự động tạo Phụ đề"</b> để bắt đầu</p>
-                        </div>
+                <div id="transcriptList" class="transcript-list">
+                    <div class="empty-state">
+                        <div class="empty-icon">📂</div>
+                        <p>Tải lên Video và chọn <b>"🎙️ Tự động tạo Phụ đề"</b> để bắt đầu</p>
                     </div>
                 </div>
             </div>
