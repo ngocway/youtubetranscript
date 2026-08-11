@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Auto Transcript & Karaoke Video Exporter</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+    <!-- Transformers.js CDN for in-browser Whisper Speech-to-Text -->
+    <script src="https://cdn.jsdelivr.net/npm/@xenova/transformers@2.17.2"></script>
+</head>
+<body class="dark-theme">
+    <div class="app-container">
+        <!-- Top Navigation Header -->
+        <header class="app-header">
+            <div class="logo-area">
+                <div class="logo-icon">🎬</div>
+                <div>
+                    <h1>Karaoke Subtitle Exporter</h1>
+                    <p class="subtitle">Tự động nhận diện phụ đề từ video, karaoke từng chữ & xuất video TikTok / YouTube</p>
+                </div>
+            </div>
+            <div class="actions-area">
+                <button id="exportBtn" class="btn btn-export" disabled>
+                    <span class="icon">⚡</span> Export Video MP4
+                </button>
+            </div>
+        </header>
+
+        <!-- Top Control Bar (Inputs, Mode Selector & Translation Toggle) -->
+        <div class="control-bar">
+            <div class="file-inputs">
+                <label class="file-btn">
+                    <span class="icon">📹</span> 
+                    <span id="videoLabel">Tải lên Video (MP4)</span>
+                    <input type="file" id="videoInput" accept="video/mp4,video/webm,video/quicktime" hidden>
+                </label>
+
+                <button id="autoTranscribeBtn" class="btn btn-transcribe" disabled>
+                    <span class="icon">🎙️</span> Tự động tạo Phụ đề từ Video
+                </button>
+
+                <label class="file-btn secondary-btn">
+                    <span class="icon">📝</span> 
+                    <span id="srtLabel">Hoặc tải file .SRT sẵn</span>
+                    <input type="file" id="srtInput" accept=".srt,.vtt,.txt" hidden>
+                </label>
+            </div>
+
+            <div class="control-settings">
+                <!-- Translation Toggle Switch -->
+                <div class="toggle-option">
+                    <span class="option-label">Hiển thị dịch Tiếng Việt:</span>
+                    <label class="switch">
+                        <input type="checkbox" id="showViToggle" checked>
+                        <span class="slider round"></span>
+                    </label>
+                </div>
+
+                <!-- Mode Selector -->
+                <div class="mode-selector">
+                    <span class="selector-label">Chế độ xem:</span>
+                    <div class="toggle-group">
+                        <button id="modeTikTok" class="toggle-btn active" data-mode="tiktok">
+                            📱 TikTok Dọc (9:16)
+                        </button>
+                        <button id="modeYouTube" class="toggle-btn" data-mode="youtube">
+                            📺 YouTube Ngang (16:9)
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Status & Progress Banner -->
+        <div id="transcribeBanner" class="transcribe-banner" style="display: none;">
+            <span class="spinner-icon">🔄</span>
+            <span id="transcribeBannerText">Đang trích xuất giọng nói từ video...</span>
+        </div>
+
+        <!-- Main Display Workspace -->
+        <main class="workspace mode-tiktok" id="workspace">
+            <!-- Video Section -->
+            <div class="video-container-wrapper">
+                <div class="video-card">
+                    <div class="video-wrapper">
+                        <video id="mainVideo" playsinline crossorigin="anonymous"></video>
+                        
+                        <!-- Overlay Subtitle inside Video -->
+                        <div id="videoSubtitleOverlay" class="video-subtitle-overlay">
+                            <div id="overlayEn" class="overlay-en"></div>
+                            <div id="overlayVi" class="overlay-vi"></div>
+                        </div>
+
+                        <!-- Video Controls Bar -->
+                        <div class="video-custom-controls">
+                            <button id="playPauseBtn" class="ctrl-btn">▶</button>
+                            <span id="timeDisplay" class="time-display">00:00 / 00:00</span>
+                            <input type="range" id="seekBar" class="seek-bar" value="0" step="0.1">
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Transcript Section -->
+            <div class="transcript-container-wrapper">
+                <div class="transcript-card">
+                    <div class="transcript-header">
+                        <h3>📜 Nội dung bài học (Karaoke Subtitles)</h3>
+                        <span id="sentenceCount" class="badge">0 câu thoại</span>
+                    </div>
+
+                    <!-- Scrollable Transcript List -->
+                    <div id="transcriptList" class="transcript-list">
+                        <div class="empty-state">
+                            <div class="empty-icon">📂</div>
+                            <p>Tải lên Video và chọn <b>"🎙️ Tự động tạo Phụ đề"</b> để bắt đầu</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- Hidden Canvas for Video Export Rendering -->
+    <canvas id="exportCanvas" style="display: none;"></canvas>
+
+    <!-- Export Progress Overlay Modal -->
+    <div id="exportModal" class="modal-overlay" style="display: none;">
+        <div class="modal-content">
+            <div class="export-spinner">⚡</div>
+            <h3>Đang xuất Video...</h3>
+            <p id="exportStatusText">Đang khởi tạo khung hình render...</p>
+            <div class="progress-bar-container">
+                <div id="exportProgressBar" class="progress-bar-fill"></div>
+            </div>
+            <span id="exportPercent">0%</span>
+            <button id="cancelExportBtn" class="btn btn-secondary">Hủy Export</button>
+        </div>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>
