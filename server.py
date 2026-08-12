@@ -1,7 +1,9 @@
 import os
 import tempfile
-from flask import Flask, request, jsonify
+from flask import Flask, request, jsonify, send_from_directory
 from flask_cors import CORS
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
 app = Flask(__name__)
 CORS(app)
@@ -17,6 +19,14 @@ def get_model():
         whisper_model = WhisperModel("tiny.en", device="cpu", compute_type="int8")
         print("Whisper AI model loaded successfully!")
     return whisper_model
+
+@app.route('/')
+def index():
+    return send_from_directory(BASE_DIR, 'index.html')
+
+@app.route('/<path:filename>')
+def static_files(filename):
+    return send_from_directory(BASE_DIR, filename)
 
 @app.route('/health', methods=['GET'])
 def health():

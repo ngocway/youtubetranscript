@@ -501,7 +501,9 @@ document.addEventListener('DOMContentLoaded', () => {
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
             a.href = url;
-            a.download = `karaoke_export_${currentLayoutMode}_${Date.now()}.mp4`;
+            const baseTitle = videoFile ? videoFile.name.replace(/\.[^/.]+$/, '') : 'video_export';
+            const cleanTitle = baseTitle.replace(/[^\w\s\-]/gi, '').trim().replace(/\s+/g, '_') || 'video_export';
+            a.download = `${cleanTitle}_${currentLayoutMode}.mp4`;
             a.click();
 
             exportModal.style.display = 'none';
