@@ -539,6 +539,14 @@ video {
     z-index: 1000;
 }
 
+/* Elevate video card preview during export so Chromium does not occlude video decoding */
+body.is-exporting-mode .video-card {
+    position: relative;
+    z-index: 1001;
+    box-shadow: 0 0 30px rgba(59, 130, 246, 0.6);
+    border-color: #3b82f6;
+}
+
 .modal-content {
     background: var(--bg-card);
     border: 1px solid var(--border-color);

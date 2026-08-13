@@ -76,7 +76,7 @@
             <!-- Video Player Preview -->
             <div class="video-card">
                 <div class="video-wrapper">
-                    <video id="mainVideo" playsinline crossorigin="anonymous"></video>
+                    <video id="mainVideo" playsinline></video>
                     
                     <!-- Overlay Subtitle inside Video -->
                     <div id="videoSubtitleOverlay" class="video-subtitle-overlay">
@@ -121,9 +121,9 @@
 
     <!-- Hidden Canvas for Video Export Rendering -->
     <canvas id="exportCanvas" style="display: none;"></canvas>
-    <audio id="exportAudio" crossorigin="anonymous" style="display: none;"></audio>
-    <video id="bgLoopVideo" muted playsinline crossorigin="anonymous" style="position:fixed;top:-9999px;left:-9999px;width:320px;height:180px;pointer-events:none;"></video>
-    <video id="bgLoopVideo2" muted playsinline crossorigin="anonymous" style="position:fixed;top:-9999px;left:-9999px;width:320px;height:180px;pointer-events:none;"></video>
+    <audio id="exportAudio" style="display: none;"></audio>
+    <video id="bgLoopVideo" muted playsinline style="position:fixed;top:-9999px;left:-9999px;width:320px;height:180px;pointer-events:none;"></video>
+    <video id="bgLoopVideo2" muted playsinline style="position:fixed;top:-9999px;left:-9999px;width:320px;height:180px;pointer-events:none;"></video>
     <input type="file" id="bgVideoInput" accept="video/*" hidden>
 
     <!-- Export Progress Overlay Modal -->

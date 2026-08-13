@@ -319,7 +319,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 const nextCard = document.getElementById(`sentence-${activeSIndex}`);
                 if (nextCard) {
                     nextCard.classList.add('active');
-                    nextCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    nextCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
                 }
 
                 overlayEn.textContent = srtSentences[activeSIndex].text;
@@ -465,10 +465,72 @@ document.addEventListener('DOMContentLoaded', () => {
         };
     }
 
+    let audioCtx = null;
+    let speakerGain = null;
+    const mediaSourceMap = new WeakMap();
+
+    function getAudioTracksFromElement(element) {
+        try {
+            if (!audioCtx) {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                speakerGain = audioCtx.createGain();
+                speakerGain.connect(audioCtx.destination);
+            }
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+            if (!mediaSourceMap.has(element)) {
+                const source = audioCtx.createMediaElementSource(element);
+                const dest = audioCtx.createMediaStreamDestination();
+                source.connect(dest);
+                source.connect(speakerGain);
+                mediaSourceMap.set(element, dest);
+            }
+            const dest = mediaSourceMap.get(element);
+            return dest.stream.getAudioTracks();
+        } catch (err) {
+            console.warn("AudioContext capture fallback:", err);
+            const stream = element.captureStream ? element.captureStream() : element.mozCaptureStream();
+            return stream.getAudioTracks();
+        }
+    }
+
+    function drawVideoCover(ctx, video, x, y, w, h) {
+        if (!video || (video.readyState !== undefined && video.readyState < 2)) {
+            return;
+        }
+        const vw = video.videoWidth || w;
+        const vh = video.videoHeight || h;
+        if (!vw || !vh) {
+            try { ctx.drawImage(video, x, y, w, h); } catch (e) {}
+            return;
+        }
+        const videoAspect = vw / vh;
+        const boxAspect = w / h;
+        
+        let sx, sy, sw, sh;
+        if (videoAspect > boxAspect) {
+            sh = vh;
+            sw = vh * boxAspect;
+            sx = (vw - sw) / 2;
+            sy = 0;
+        } else {
+            sw = vw;
+            sh = vw / boxAspect;
+            sx = 0;
+            sy = (vh - sh) / 2;
+        }
+        try {
+            ctx.drawImage(video, sx, sy, sw, sh, x, y, w, h);
+        } catch (e) {
+            console.warn("drawImage error:", e);
+        }
+    }
+
     async function startVideoExport() {
         if (srtSentences.length === 0) return;
 
-        const hasVideo = !!(videoFile && mainVideo.src);
+        const hasVideo = !!(mainVideo.src && mainVideo.src !== '' && (videoFile || mainVideo.readyState >= 1));
         const exportAudio = document.getElementById('exportAudio');
         const bgLoopVideo = document.getElementById('bgLoopVideo');
         const bgLoopVideo2 = document.getElementById('bgLoopVideo2');
@@ -478,7 +540,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!hasVideo) {
             if (!audioFile) return;
 
-            exportStatusText && (exportStatusText.textContent = 'Ch\u1ecdn video n\u1ec1n...');
+            exportStatusText && (exportStatusText.textContent = 'Chọn video nền...');
             const bgFile = await pickBgVideo();
             if (bgFile) {
                 const bgObjectUrl = URL.createObjectURL(bgFile);
@@ -506,9 +568,10 @@ document.addEventListener('DOMContentLoaded', () => {
         const mediaElement = hasVideo ? mainVideo : exportAudio;
 
         isExporting = true;
+        document.body.classList.add('is-exporting-mode');
         canvasSmoothScrollY = 0;
         exportModal.style.display = 'flex';
-        exportStatusText.textContent = '\u0110ang kh\u1edfi t\u1ea1o khung h\u00ecnh render...';
+        exportStatusText.textContent = 'Đang khởi tạo khung hình render...';
         exportProgressBar.style.width = '0%';
         exportPercent.textContent = '0%';
 
@@ -524,10 +587,7 @@ document.addEventListener('DOMContentLoaded', () => {
         exportCanvas.height = canvasHeight;
         const ctx = exportCanvas.getContext('2d');
 
-        const videoMediaStream = mediaElement.captureStream
-            ? mediaElement.captureStream()
-            : mediaElement.mozCaptureStream();
-        const audioTracks = videoMediaStream.getAudioTracks();
+        const audioTracks = getAudioTracksFromElement(mediaElement);
 
         const canvasStream = exportCanvas.captureStream(60);
         const combinedStream = new MediaStream([
@@ -536,7 +596,13 @@ document.addEventListener('DOMContentLoaded', () => {
         ]);
 
         recordedChunks = [];
-        let options = { mimeType: 'video/webm;codecs=vp9' };
+        let options = { mimeType: 'video/webm;codecs=vp9,opus' };
+        if (!MediaRecorder.isTypeSupported(options.mimeType)) {
+            options = { mimeType: 'video/webm;codecs=vp8,opus' };
+        }
+        if (!MediaRecorder.isTypeSupported(options.mimeType)) {
+            options = { mimeType: 'video/webm' };
+        }
         if (!MediaRecorder.isTypeSupported(options.mimeType)) {
             options = { mimeType: 'video/mp4' };
         }
@@ -558,7 +624,10 @@ document.addEventListener('DOMContentLoaded', () => {
             a.click();
 
             exportModal.style.display = 'none';
+            document.body.classList.remove('is-exporting-mode');
             isExporting = false;
+            if (speakerGain) speakerGain.gain.value = 1.0;
+            mediaElement.muted = false;
             mediaElement.pause();
             mediaElement.currentTime = 0;
             if (hasBgVideo) {
@@ -568,8 +637,20 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         };
 
+        mediaElement.muted = false;
+        mediaElement.volume = 1.0;
+        if (speakerGain) speakerGain.gain.value = 0; // Mute speaker output during export so user doesn't hear playback, while keeping audio stream active for recorder
         mediaElement.currentTime = 0;
-        await mediaElement.play();
+        await new Promise(resolve => {
+            if (!mediaElement.seeking) { resolve(); return; }
+            const onSeeked = () => {
+                mediaElement.removeEventListener('seeked', onSeeked);
+                resolve();
+            };
+            mediaElement.addEventListener('seeked', onSeeked);
+            setTimeout(resolve, 500);
+        });
+        await mediaElement.play().catch(e => console.warn("Play error:", e));
 
         let bgWatchdog = null;
         if (hasBgVideo) {
@@ -611,17 +692,20 @@ document.addEventListener('DOMContentLoaded', () => {
 
             exportProgressBar.style.width = `${progress.toFixed(1)}%`;
             exportPercent.textContent = `${Math.floor(progress)}%`;
-            exportStatusText.textContent = `\u0110ang render video... (${formatTime(time)} / ${formatTime(duration)})`;
+            exportStatusText.textContent = `Đang render video... (${formatTime(time)} / ${formatTime(duration)})`;
 
             ctx.fillStyle = '#0b0f19';
             ctx.fillRect(0, 0, canvasWidth, canvasHeight);
 
             // --- Draw background ---
+            const tiktokVideoY = 130; // Top offset in TikTok mode to avoid TikTok top header/buttons UI
+            const tiktokVideoH = canvasHeight * 0.42; // Video height in TikTok 9:16 layout
+
             if (hasVideo) {
                 if (currentLayoutMode === 'tiktok') {
-                    ctx.drawImage(mainVideo, 0, 0, canvasWidth, canvasHeight * 0.45);
+                    drawVideoCover(ctx, mainVideo, 0, tiktokVideoY, canvasWidth, tiktokVideoH);
                 } else {
-                    ctx.drawImage(mainVideo, 0, 0, canvasWidth * 0.55, canvasHeight);
+                    drawVideoCover(ctx, mainVideo, 0, 0, canvasWidth * 0.55, canvasHeight);
                 }
             } else if (hasBgVideo) {
                 // Pure math crossfade: bgLoopVideo (loop) + bgLoopVideo2 (loop, offset by bgDur-CROSSFADE_DUR)
@@ -646,9 +730,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
             // --- Panel overlay ---
             if (currentLayoutMode === 'tiktok') {
-                const videoH = canvasHeight * 0.45;
-                const panelY = videoH + 20;
-                const panelH = canvasHeight - videoH - 40;
+                const videoY = hasVideo ? tiktokVideoY : 0;
+                const videoH = hasVideo ? tiktokVideoH : canvasHeight * 0.45;
+                const panelY = videoY + videoH + 20;
+                const panelH = canvasHeight - panelY - 40;
 
                 ctx.fillStyle = hasBgVideo ? 'rgba(21, 28, 44, 0.8)' : '#151c2c';
                 if (ctx.roundRect) {
@@ -730,14 +815,11 @@ document.addEventListener('DOMContentLoaded', () => {
             cumulativeY += sentenceLayouts[i].cardH + cardGap;
         }
 
-        // 3. Calculate target scroll Y — always center the active card, including the last one
-        const activeCardLayout = sentenceLayouts[activeIdx];
+        // 3. Calculate target scroll Y — always position active card at the top (sát với video gốc)
         const activeTopPos = sentenceTopPositions[activeIdx];
 
-        const idealCenteredScrollY = activeTopPos - (panelH / 2) + (activeCardLayout.cardH / 2);
-
-        // Only clamp at top (no negative scroll). No upper limit — allows last card to center.
-        const targetScrollY = Math.max(0, idealCenteredScrollY);
+        // Align top of active sentence right at top margin of panel (sát ngay bên dưới video)
+        const targetScrollY = activeTopPos;
 
         // LERP Smooth Step Nudge Interpolation
         if (canvasSmoothScrollY === 0) {
@@ -825,7 +907,10 @@ document.addEventListener('DOMContentLoaded', () => {
             mediaRecorder.stop();
         }
         isExporting = false;
+        document.body.classList.remove('is-exporting-mode');
         exportModal.style.display = 'none';
+        if (speakerGain) speakerGain.gain.value = 1.0;
+        mainVideo.muted = false;
         mainVideo.pause();
         const exportAudio = document.getElementById('exportAudio');
         if (exportAudio) exportAudio.pause();
