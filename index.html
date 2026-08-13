@@ -35,6 +35,12 @@
                         <input type="file" id="videoInput" accept="video/mp4,video/webm,video/quicktime" hidden>
                     </label>
 
+                    <label class="file-btn primary-file-btn">
+                        <span class="icon">🎵</span> 
+                        <span id="audioLabel">Tải lên Audio</span>
+                        <input type="file" id="audioInput" accept="audio/*" hidden>
+                    </label>
+
                     <button id="autoTranscribeBtn" class="btn btn-transcribe btn-full" disabled>
                         <span class="icon">🎙️</span> Tự động tạo Phụ đề từ Video
                     </button>
@@ -115,6 +121,10 @@
 
     <!-- Hidden Canvas for Video Export Rendering -->
     <canvas id="exportCanvas" style="display: none;"></canvas>
+    <audio id="exportAudio" crossorigin="anonymous" style="display: none;"></audio>
+    <video id="bgLoopVideo" muted playsinline crossorigin="anonymous" style="position:fixed;top:-9999px;left:-9999px;width:320px;height:180px;pointer-events:none;"></video>
+    <video id="bgLoopVideo2" muted playsinline crossorigin="anonymous" style="position:fixed;top:-9999px;left:-9999px;width:320px;height:180px;pointer-events:none;"></video>
+    <input type="file" id="bgVideoInput" accept="video/*" hidden>
 
     <!-- Export Progress Overlay Modal -->
     <div id="exportModal" class="modal-overlay" style="display: none;">

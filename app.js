@@ -2,8 +2,10 @@
 document.addEventListener('DOMContentLoaded', () => {
     // DOM Element References
     const videoInput = document.getElementById('videoInput');
+    const audioInput = document.getElementById('audioInput');
     const srtInput = document.getElementById('srtInput');
     const videoLabel = document.getElementById('videoLabel');
+    const audioLabel = document.getElementById('audioLabel');
     const srtLabel = document.getElementById('srtLabel');
     const autoTranscribeBtn = document.getElementById('autoTranscribeBtn');
     const transcribeBanner = document.getElementById('transcribeBanner');
@@ -33,6 +35,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // App State
     let videoFile = null;
+    let audioFile = null;
     let srtSentences = [];
     let currentSentenceIndex = -1;
     let currentWordIndex = -1;
@@ -53,6 +56,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // File Uploads
     videoInput.addEventListener('change', handleVideoUpload);
+    audioInput.addEventListener('change', handleAudioUpload);
     srtInput.addEventListener('change', handleSrtUpload);
     autoTranscribeBtn.addEventListener('click', startAutoTranscription);
 
@@ -94,6 +98,16 @@ document.addEventListener('DOMContentLoaded', () => {
         checkEnableExport();
     }
 
+    function handleAudioUpload(e) {
+        const file = e.target.files[0];
+        if (!file) return;
+
+        audioFile = file;
+        audioLabel.textContent = `🎵 ${file.name.substring(0, 18)}...`;
+        autoTranscribeBtn.disabled = false;
+        checkEnableExport();
+    }
+
     async function handleSrtUpload(e) {
         const file = e.target.files[0];
         if (!file) return;
@@ -108,7 +122,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function checkEnableExport() {
-        if (mainVideo.src && srtSentences.length > 0) {
+        if ((mainVideo.src || audioFile) && srtSentences.length > 0) {
             exportBtn.disabled = false;
         }
     }
@@ -116,7 +130,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // --- 3. Whisper AI Speech-to-Text Transcribe Engine ---
 
     async function startAutoTranscription() {
-        if (!videoFile) return;
+        if (!videoFile && !audioFile) return;
 
         autoTranscribeBtn.disabled = true;
         transcribeBanner.style.display = 'flex';
@@ -124,7 +138,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         try {
             const formData = new FormData();
-            formData.append('file', videoFile);
+            formData.append('file', videoFile || audioFile);
 
             const response = await fetch('http://localhost:5000/transcribe', {
                 method: 'POST',
@@ -452,37 +466,73 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     async function startVideoExport() {
-        if (!mainVideo.src || srtSentences.length === 0) return;
+        if (srtSentences.length === 0) return;
+
+        const hasVideo = !!(videoFile && mainVideo.src);
+        const exportAudio = document.getElementById('exportAudio');
+        const bgLoopVideo = document.getElementById('bgLoopVideo');
+        const bgLoopVideo2 = document.getElementById('bgLoopVideo2');
+        let hasBgVideo = false;
+        const CROSSFADE_DUR = 0.6;
+
+        if (!hasVideo) {
+            if (!audioFile) return;
+
+            exportStatusText && (exportStatusText.textContent = 'Ch\u1ecdn video n\u1ec1n...');
+            const bgFile = await pickBgVideo();
+            if (bgFile) {
+                const bgObjectUrl = URL.createObjectURL(bgFile);
+
+                // Both videos use loop=true and run in parallel with a phase offset of CROSSFADE_DUR
+                // bgLoopVideo: starts at 0, bgLoopVideo2: starts at (duration - CROSSFADE_DUR)
+                // No events, no swap needed — pure math crossfade in renderFrame
+                bgLoopVideo.loop = true;
+                bgLoopVideo2.loop = true;
+                bgLoopVideo.src = bgObjectUrl;
+                bgLoopVideo2.src = bgObjectUrl;
+
+                await Promise.all([
+                    new Promise(resolve => { bgLoopVideo.onloadedmetadata = resolve; }),
+                    new Promise(resolve => { bgLoopVideo2.onloadedmetadata = resolve; })
+                ]);
+
+                hasBgVideo = true;
+            }
+
+            exportAudio.src = URL.createObjectURL(audioFile);
+            await new Promise(resolve => { exportAudio.onloadedmetadata = resolve; });
+        }
+
+        const mediaElement = hasVideo ? mainVideo : exportAudio;
 
         isExporting = true;
         canvasSmoothScrollY = 0;
         exportModal.style.display = 'flex';
-        exportStatusText.textContent = 'Đang khởi tạo khung hình render...';
+        exportStatusText.textContent = '\u0110ang kh\u1edfi t\u1ea1o khung h\u00ecnh render...';
         exportProgressBar.style.width = '0%';
         exportPercent.textContent = '0%';
 
         let canvasWidth = 1080;
-        let canvasHeight = 1920; // 9:16 TikTok standard
+        let canvasHeight = 1920;
 
         if (currentLayoutMode === 'youtube') {
             canvasWidth = 1920;
-            canvasHeight = 1080; // 16:9 YouTube standard
+            canvasHeight = 1080;
         }
 
         exportCanvas.width = canvasWidth;
         exportCanvas.height = canvasHeight;
         const ctx = exportCanvas.getContext('2d');
 
-        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-        const sourceNode = audioCtx.createMediaElementSource(mainVideo);
-        const audioDest = audioCtx.createMediaStreamDestination();
-        sourceNode.connect(audioDest);
-        sourceNode.connect(audioCtx.destination);
+        const videoMediaStream = mediaElement.captureStream
+            ? mediaElement.captureStream()
+            : mediaElement.mozCaptureStream();
+        const audioTracks = videoMediaStream.getAudioTracks();
 
         const canvasStream = exportCanvas.captureStream(60);
         const combinedStream = new MediaStream([
             ...canvasStream.getVideoTracks(),
-            ...audioDest.stream.getAudioTracks()
+            ...audioTracks
         ]);
 
         recordedChunks = [];
@@ -501,43 +551,106 @@ document.addEventListener('DOMContentLoaded', () => {
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
             a.href = url;
-            const baseTitle = videoFile ? videoFile.name.replace(/\.[^/.]+$/, '') : 'video_export';
+            const sourceFile = videoFile || audioFile;
+            const baseTitle = sourceFile ? sourceFile.name.replace(/\.[^/.]+$/, '') : 'video_export';
             const cleanTitle = baseTitle.replace(/[^\w\s\-]/gi, '').trim().replace(/\s+/g, '_') || 'video_export';
             a.download = `${cleanTitle}_${currentLayoutMode}.mp4`;
             a.click();
 
             exportModal.style.display = 'none';
             isExporting = false;
-            mainVideo.pause();
-            mainVideo.currentTime = 0;
+            mediaElement.pause();
+            mediaElement.currentTime = 0;
+            if (hasBgVideo) {
+                bgWatchdog && clearInterval(bgWatchdog);
+                bgLoopVideo.pause(); bgLoopVideo.currentTime = 0; bgLoopVideo.loop = false;
+                bgLoopVideo2.pause(); bgLoopVideo2.currentTime = 0; bgLoopVideo2.loop = false;
+            }
         };
 
-        mainVideo.currentTime = 0;
-        await mainVideo.play();
+        mediaElement.currentTime = 0;
+        await mediaElement.play();
+
+        let bgWatchdog = null;
+        if (hasBgVideo) {
+            const bgDur = bgLoopVideo.duration || 10;
+            bgLoopVideo.currentTime = 0;
+            bgLoopVideo2.currentTime = Math.max(0, bgDur - CROSSFADE_DUR);
+
+            // Wait for bgLoopVideo2 to finish seeking before playing
+            await new Promise(resolve => {
+                if (!bgLoopVideo2.seeking) { resolve(); return; }
+                bgLoopVideo2.onseeked = () => { bgLoopVideo2.onseeked = null; resolve(); };
+                setTimeout(resolve, 500); // fallback timeout
+            });
+
+            await bgLoopVideo.play();
+            await bgLoopVideo2.play();
+
+            // Watchdog: Chrome can throttle/pause off-screen video elements.
+            // Force-restart every 800ms if paused unexpectedly.
+            bgWatchdog = setInterval(() => {
+                if (!isExporting) { clearInterval(bgWatchdog); return; }
+                if (bgLoopVideo.paused && !bgLoopVideo.ended) {
+                    bgLoopVideo.play().catch(() => {});
+                }
+                if (bgLoopVideo2.paused && !bgLoopVideo2.ended) {
+                    bgLoopVideo2.play().catch(() => {});
+                }
+            }, 800);
+        }
+
         mediaRecorder.start();
 
         function renderFrame() {
             if (!isExporting) return;
 
-            const time = mainVideo.currentTime;
-            const duration = mainVideo.duration || 1;
+            const time = mediaElement.currentTime;
+            const duration = mediaElement.duration || 1;
             const progress = Math.min((time / duration) * 100, 100);
 
             exportProgressBar.style.width = `${progress.toFixed(1)}%`;
             exportPercent.textContent = `${Math.floor(progress)}%`;
-            exportStatusText.textContent = `Đang render video... (${formatTime(time)} / ${formatTime(duration)})`;
+            exportStatusText.textContent = `\u0110ang render video... (${formatTime(time)} / ${formatTime(duration)})`;
 
             ctx.fillStyle = '#0b0f19';
             ctx.fillRect(0, 0, canvasWidth, canvasHeight);
 
+            // --- Draw background ---
+            if (hasVideo) {
+                if (currentLayoutMode === 'tiktok') {
+                    ctx.drawImage(mainVideo, 0, 0, canvasWidth, canvasHeight * 0.45);
+                } else {
+                    ctx.drawImage(mainVideo, 0, 0, canvasWidth * 0.55, canvasHeight);
+                }
+            } else if (hasBgVideo) {
+                // Pure math crossfade: bgLoopVideo (loop) + bgLoopVideo2 (loop, offset by bgDur-CROSSFADE_DUR)
+                // When bgLoopVideo is in final CROSSFADE_DUR seconds, blend with bgLoopVideo2 (which is at its start)
+                const bgDur = bgLoopVideo.duration || 1;
+                const cycleTime = bgLoopVideo.currentTime;
+                const timeLeft = bgDur - cycleTime;
+
+                if (timeLeft <= CROSSFADE_DUR) {
+                    const alpha = Math.max(0, Math.min(1, timeLeft / CROSSFADE_DUR));
+                    // bgLoopVideo2 fades in (it's at/near frame 0 of its loop)
+                    ctx.globalAlpha = 1 - alpha;
+                    ctx.drawImage(bgLoopVideo2, 0, 0, canvasWidth, canvasHeight);
+                    // bgLoopVideo fades out
+                    ctx.globalAlpha = alpha;
+                    ctx.drawImage(bgLoopVideo, 0, 0, canvasWidth, canvasHeight);
+                    ctx.globalAlpha = 1.0;
+                } else {
+                    ctx.drawImage(bgLoopVideo, 0, 0, canvasWidth, canvasHeight);
+                }
+            }
+
+            // --- Panel overlay ---
             if (currentLayoutMode === 'tiktok') {
                 const videoH = canvasHeight * 0.45;
-                ctx.drawImage(mainVideo, 0, 0, canvasWidth, videoH);
-
                 const panelY = videoH + 20;
                 const panelH = canvasHeight - videoH - 40;
-                
-                ctx.fillStyle = '#151c2c';
+
+                ctx.fillStyle = hasBgVideo ? 'rgba(21, 28, 44, 0.8)' : '#151c2c';
                 if (ctx.roundRect) {
                     ctx.beginPath();
                     ctx.roundRect(40, panelY, canvasWidth - 80, panelH, 24);
@@ -560,9 +673,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
             } else {
                 const videoW = canvasWidth * 0.55;
-                ctx.drawImage(mainVideo, 0, 0, videoW, canvasHeight);
 
-                ctx.fillStyle = '#151c2c';
+                ctx.fillStyle = hasBgVideo ? 'rgba(21, 28, 44, 0.8)' : '#151c2c';
                 ctx.fillRect(videoW, 0, canvasWidth - videoW, canvasHeight);
 
                 ctx.save();
@@ -574,7 +686,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 ctx.restore();
             }
 
-            if (!mainVideo.ended && time < duration) {
+            if (!mediaElement.ended && time < duration) {
                 requestAnimationFrame(renderFrame);
             } else {
                 mediaRecorder.stop();
@@ -582,6 +694,15 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         renderFrame();
+    }
+    // Helper: open file picker and return selected file as a Promise
+    function pickBgVideo() {
+        return new Promise(resolve => {
+            const bgVideoInput = document.getElementById('bgVideoInput');
+            bgVideoInput.value = ''; // reset so same file can be re-selected
+            bgVideoInput.onchange = (e) => resolve(e.target.files[0] || null);
+            bgVideoInput.click();
+        });
     }
 
     function renderCanvasTranscript(ctx, time, startX, panelTopY, panelH, maxWidth) {
@@ -600,7 +721,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         // 2. Pre-calculate layout & cumulative Y offset for all sentences
         const sentenceLayouts = srtSentences.map(s => calculateSentenceCanvasLayout(ctx, s, maxWidth, showVietnamese));
-        
+
         let cumulativeY = 0;
         const sentenceTopPositions = [];
 
@@ -609,17 +730,14 @@ document.addEventListener('DOMContentLoaded', () => {
             cumulativeY += sentenceLayouts[i].cardH + cardGap;
         }
 
-        // 3. Clamped Target Scroll Y: Sentence 0 starts RIGHT AT TOP of panel (no empty space above!)
+        // 3. Calculate target scroll Y — always center the active card, including the last one
         const activeCardLayout = sentenceLayouts[activeIdx];
         const activeTopPos = sentenceTopPositions[activeIdx];
 
         const idealCenteredScrollY = activeTopPos - (panelH / 2) + (activeCardLayout.cardH / 2);
 
-        const minScrollY = 0;
-        const totalContentH = cumulativeY - cardGap;
-        const maxScrollY = Math.max(0, totalContentH - panelH + topMargin * 2);
-
-        const targetScrollY = Math.max(minScrollY, Math.min(maxScrollY, idealCenteredScrollY));
+        // Only clamp at top (no negative scroll). No upper limit — allows last card to center.
+        const targetScrollY = Math.max(0, idealCenteredScrollY);
 
         // LERP Smooth Step Nudge Interpolation
         if (canvasSmoothScrollY === 0) {
@@ -630,7 +748,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         const basePanelStartY = panelTopY + topMargin;
 
-        // 4. Render visible cards relative to top-clamped scroll Y
+        // 4. Render visible cards relative to scroll Y
         for (let i = 0; i < srtSentences.length; i++) {
             const layout = sentenceLayouts[i];
             const cardH = layout.cardH;
@@ -677,7 +795,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     ctx.lineWidth = 3.5;
                     ctx.fillRect(wordX - 6, wordY - 48, item.width + 12, 64);
                     ctx.strokeRect(wordX - 6, wordY - 48, item.width + 12, 64);
-                    
+
                     ctx.fillStyle = '#4ade80';
                 } else {
                     ctx.fillStyle = '#ffffff';
@@ -691,7 +809,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 ctx.font = 'italic 36px Inter, sans-serif';
                 ctx.fillStyle = '#cbd5e1';
                 const baseViY = baseTextY + layout.totalEnHeight + layout.gapEnVi - 16;
-                
+
                 layout.viLines.forEach((viLineText, index) => {
                     ctx.fillText(viLineText, startX + 36, baseViY + (index * 48));
                 });
@@ -709,5 +827,11 @@ document.addEventListener('DOMContentLoaded', () => {
         isExporting = false;
         exportModal.style.display = 'none';
         mainVideo.pause();
+        const exportAudio = document.getElementById('exportAudio');
+        if (exportAudio) exportAudio.pause();
+        const bgLoopVideo = document.getElementById('bgLoopVideo');
+        if (bgLoopVideo) { bgLoopVideo.pause(); bgLoopVideo.currentTime = 0; }
+        const bgLoopVideo2 = document.getElementById('bgLoopVideo2');
+        if (bgLoopVideo2) { bgLoopVideo2.pause(); bgLoopVideo2.currentTime = 0; }
     }
 });
